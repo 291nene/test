@@ -1,0 +1,238 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Atom Lab</title>
+<meta name="claude:search" content="Atom Lab is an interactive chemistry and nuclear physics sandbox with glossy liquid-bubble 3D atoms floating in a black starfield. Spawn elements from a periodic table, add or remove protons, neutrons and electrons, fuse, fission or decay atoms, bond them by valence into molecules and ionic compounds (water, CO2, salt, glucose), and save creations to a library. Similar to a PhET atom builder.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Atom Lab"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#000000"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--fg:#e8eefc;--mut:#8b97b5;--pn:rgba(8,12,26,.86);color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--fg);font-family:-apple-system,system-ui,sans-serif;font-size:14px;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100%;height:100%}
+.top{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 14px 6px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;font-size:16px}
+button,.chip{background:rgba(20,28,52,.78);color:var(--fg);border:1px solid rgba(140,170,255,.28);border-radius:14px;padding:9px 12px;min-height:44px;font-weight:600;font-size:13px;font-family:inherit;backdrop-filter:blur(10px)}
+button:active{background:rgba(80,120,255,.45)}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px);display:flex;gap:6px;justify-content:center}
+.sheet{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 62px);max-height:48vh;overflow:auto;background:var(--pn);border:1px solid rgba(140,170,255,.22);border-radius:18px;padding:12px;backdrop-filter:blur(14px);display:none;touch-action:pan-y}
+.full{position:fixed;inset:0;background:rgba(0,0,0,.95);padding:calc(env(safe-area-inset-top,0px) + 10px) 8px calc(env(safe-area-inset-bottom,0px) + 14px);overflow:auto;display:none;touch-action:pan-x pan-y}
+.m{color:var(--mut);font-size:12px;margin:4px 0;line-height:1.35}.h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.r{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.r button{padding:8px 12px;font-size:13px;min-height:44px}
+.bd{font-size:10px;font-weight:700;padding:2px 7px;border-radius:9px;border:1px solid;white-space:nowrap}
+#g{display:grid;grid-template-columns:repeat(18,1fr);gap:3px;margin:10px 0;min-width:640px}
+.e{aspect-ratio:1;font-size:12px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#000}
+#toast{position:fixed;top:calc(env(safe-area-inset-top,0px) + 46px);left:12px;right:12px;text-align:center;font-size:13px;background:rgba(10,16,34,.88);border:1px solid rgba(140,200,255,.3);border-radius:14px;padding:9px;display:none;pointer-events:none}
+.it{border:1px solid rgba(140,170,255,.2);border-radius:14px;padding:10px;margin:8px 0}
+input{-webkit-user-select:text;user-select:text;width:100%;background:#0a0f1f;color:var(--fg);border:1px solid rgba(140,170,255,.3);border-radius:10px;padding:8px;font-size:15px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div class="top"><b>⚛ Atom Lab</b><span class="chip" id="mode" style="pointer-events:auto" onclick="tm()">Mode: Fuse</span></div>
+<div id="toast"></div><div id="info" class="sheet"></div>
+<div class="bar"><button onclick="op('tbl')">Table</button><button onclick="op('lib');rl()">Library</button><button onclick="tm()">Mode</button><button onclick="sv()">Save</button><button onclick="clr()">Clear</button></div>
+<div id="tbl" class="full"><div class="h"><b>Periodic Table</b><button onclick="cl('tbl')">Close</button></div><div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><div id="g"></div></div><div id="ei"></div>
+<div class="m">Build an element — set the particles, then create it:</div><div id="bp"></div><div class="m" style="margin-top:14px">Or spawn loose particles and drop them together:</div><div class="r"><button onclick="spp('p')">Proton</button><button onclick="spp('n')">Neutron</button><button onclick="spp('e')">Electron</button></div><div class="m" style="margin-top:14px">Known substances — built from real atoms and bonds:</div><div class="r" id="sb"></div></div>
+<div id="lib" class="full"><div class="h"><b>My Library</b><button onclick="cl('lib')">Close</button></div><div id="ll"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),V3=THREE.Vector3;
+const S="H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og".split(" ");
+const NM="Hydrogen,Helium,Lithium,Beryllium,Boron,Carbon,Nitrogen,Oxygen,Fluorine,Neon,Sodium,Magnesium,Aluminium,Silicon,Phosphorus,Sulfur,Chlorine,Argon,Potassium,Calcium,Scandium,Titanium,Vanadium,Chromium,Manganese,Iron,Cobalt,Nickel,Copper,Zinc,Gallium,Germanium,Arsenic,Selenium,Bromine,Krypton,Rubidium,Strontium,Yttrium,Zirconium,Niobium,Molybdenum,Technetium,Ruthenium,Rhodium,Palladium,Silver,Cadmium,Indium,Tin,Antimony,Tellurium,Iodine,Xenon,Caesium,Barium,Lanthanum,Cerium,Praseodymium,Neodymium,Promethium,Samarium,Europium,Gadolinium,Terbium,Dysprosium,Holmium,Erbium,Thulium,Ytterbium,Lutetium,Hafnium,Tantalum,Tungsten,Rhenium,Osmium,Iridium,Platinum,Gold,Mercury,Thallium,Lead,Bismuth,Polonium,Astatine,Radon,Francium,Radium,Actinium,Thorium,Protactinium,Uranium,Neptunium,Plutonium,Americium,Curium,Berkelium,Californium,Einsteinium,Fermium,Mendelevium,Nobelium,Lawrencium,Rutherfordium,Dubnium,Seaborgium,Bohrium,Hassium,Meitnerium,Darmstadtium,Roentgenium,Copernicium,Nihonium,Flerovium,Moscovium,Livermorium,Tennessine,Oganesson".split(",");
+const MS=[1.008,4.0026,6.94,9.0122,10.81,12.011,14.007,15.999,18.998,20.18,22.99,24.305,26.982,28.085,30.974,32.06,35.45,39.948,39.098,40.078,44.956,47.867,50.942,51.996,54.938,55.845,58.933,58.693,63.546,65.38,69.723,72.63,74.922,78.971,79.904,83.798,85.468,87.62,88.906,91.224,92.906,95.95,98,101.07,102.91,106.42,107.87,112.41,114.82,118.71,121.76,127.6,126.9,131.29,132.91,137.33,138.91,140.12,140.91,144.24,145,150.36,151.96,157.25,158.93,162.5,164.93,167.26,168.93,173.05,174.97,178.49,180.95,183.84,186.21,190.23,192.22,195.08,196.97,200.59,204.38,207.2,208.98,209,210,222,223,226,227,232.04,231.04,238.03,237,244,243,247,247,251,252,257,258,259,266,267,268,269,270,277,278,281,282,285,286,289,290,293,294,294];
+const el=z=>z>=1&&z<=118?{z,s:S[z-1],n:NM[z-1],m:MS[z-1]}:null;
+const CT=[['Alkali metal','#ff6b81',[3,11,19,37,55,87]],['Alkaline earth metal','#ffa94d',[4,12,20,38,56,88]],['Noble gas','#b197fc',[2,10,18,36,54,86,118]],['Halogen','#63e6be',[9,17,35,53,85,117]],['Metalloid','#a9e34b',[5,14,32,33,51,52]],['Nonmetal','#4dabf7',[1,6,7,8,15,16,34]]];
+function cat(z){for(const c of CT)if(c[2].includes(z))return c;if(z>56&&z<72)return['Lanthanide','#f783ac'];if(z>88&&z<104)return['Actinide','#e599f7'];if((z>20&&z<31)||(z>38&&z<49)||(z>71&&z<81)||(z>103&&z<113))return['Transition metal','#ffd43b'];return['Post-transition metal','#74c0fc']}
+function pos(z){if(z>56&&z<72)return[10,z-55];if(z>88&&z<104)return[11,z-87];const st=[1,3,11,19,37,55,87],p=st.findIndex((s,i)=>z<(st[i+1]||119)),o=z-st[p];let c;if(p==0)c=o?17:0;else if(p<3)c=o<2?o:o+10;else if(p<5)c=o;else c=o<2?o:o-14;return[p+1,c]}
+const sup=x=>String(x).replace(/\d/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]),sub=x=>String(x).replace(/\d/g,d=>'₀₁₂₃₄₅₆₇₈₉'[d]);
+function cfg(e){const O="1s2s2p3s3p4s3d4p5s4d5p6s4f5d6p7s5f6d7p8s".match(/\d[spdf]/g),cp={s:2,p:6,d:10,f:14};let r=[],sh=[];for(const o of O){if(e<=0)break;const k=Math.min(e,cp[o[1]]);e-=k;r.push(o+sup(k));sh[o[0]-1]=(sh[o[0]-1]||0)+k}return{t:r.join(' ')||'—',sh:sh.filter(x=>x)}}
+const BX={"1,1":2.224,"1,2":8.482,"2,1":7.718,"2,2":28.296,"3,3":31.99,"3,4":39.245,"6,6":92.162,"8,8":127.619,"26,30":492.254,"92,143":1783.87,"92,146":1801.69};
+function B(z,n){const a=z+n;if(!z||a<2)return 0;const k=z+','+n;if(BX[k])return BX[k];const d=(z%2==0&&n%2==0)?1:(z%2&&n%2)?-1:0;return Math.max(0,15.75*a-17.8*Math.pow(a,2/3)-.711*z*(z-1)/Math.cbrt(a)-23.7*Math.pow(a-2*z,2)/a+d*11.18/Math.sqrt(a))}
+const KN={"0,1":[613,'β⁻'],"1,2":[3.888e8,'β⁻'],"6,8":[1.808e11,'β⁻'],"27,33":[1.663e8,'β⁻'],"53,78":[6.93e5,'β⁻'],"55,82":[9.52e8,'β⁻'],"84,126":[1.196e7,'α'],"86,136":[3.3e5,'α'],"88,138":[5.05e10,'α'],"92,143":[2.22e16,'α'],"92,146":[1.41e17,'α'],"94,145":[7.6e11,'α'],"90,142":[4.43e17,'α'],"19,21":[3.94e16,'β⁻'],"4,3":[4.6e6,'EC']};
+const fmt=s=>{if(!isFinite(s))return'stable';if(s<1e-3)return s.toExponential(1)+' s';if(s<60)return+s.toPrecision(3)+' s';if(s<3600)return(s/60).toFixed(1)+' min';if(s<86400)return(s/3600).toFixed(1)+' h';if(s<3.156e7)return(s/86400).toFixed(1)+' d';const y=s/3.156e7;return(y<1e4?y.toPrecision(3):y.toExponential(2))+' y'};
+function an(z,n,e){const a=z+n,q=z-e,r={z,n,e,a,q,b:B(z,n)};
+ if(z<1){r.nm=n+'-neutron cluster';r.sy='n'+n;r.hl=n==1?613:1e-22;r.md=n==1?'β⁻':'neutron emission';r.stab=0;r.stt='THEORETICAL';r.ms=n*1.008665;r.why=n==1?'The free neutron decays by β⁻ (n → p + e⁻ + ν̄) in about 10 minutes.':'Without protons the strong force cannot bind neutrons; no bound neutron-only nucleus is known.';return r}
+ const E=el(z),zs=a/(1.98+.0155*Math.pow(a,2/3)),d=z-zs,kn=KN[z+','+n],sp=['1,1','3,3','5,5','7,7'].includes(z+','+n);
+ r.sy=S[z-1]||'E'+z;r.nm=(E?E.n:'Element '+z)+'-'+a;
+ let st=z<=82&&z!=43&&z!=61&&a!=5&&a!=8&&(n>0||z==1)&&(a%2?Math.abs(d)<.75:(z%2==0&&n%2==0&&Math.abs(d)<1.6)||sp);
+ if(kn){st=false;r.hl=kn[0];r.md=kn[1]}else if(st){r.hl=Infinity;r.md='none'}
+ else{const nr=d<0,ad=Math.abs(d);if(z>83&&!(nr&&ad>3)){r.md='α';r.hl=Math.pow(10,Math.max(-6,17-.75*(z-92)-1.2*ad))}else{r.md=nr?'β⁻':'β⁺/EC';r.hl=Math.pow(10,Math.max(-3,8-1.4*ad))}}
+ r.est=!kn&&!st;r.stab=st;r.stt=z>118?'THEORETICAL':kn?'CONFIRMED':st?'LIKELY KNOWN':'UNVERIFIED';
+ r.ms=z*1.007825+n*1.008665-r.b/931.494-q*.000549;const nz=(n/z).toFixed(2);
+ r.why=st?`N/Z = ${nz}: this sits on the valley of stability, where the strong force outweighs proton repulsion.`:r.md=='α'?`With Z = ${z}, proton repulsion overwhelms the strong force, so the nucleus sheds an α particle.`:r.md=='β⁻'?`Neutron-rich (N/Z = ${nz}): a neutron converts to a proton (β⁻).`:`Proton-rich (N/Z = ${nz}): a proton converts to a neutron (β⁺ / electron capture).`;return r}
+const SCOL={CONFIRMED:'#63e6be','LIKELY KNOWN':'#74c0fc',UNVERIFIED:'#ffa94d',THEORETICAL:'#ff6b81',KNOWN:'#63e6be',HYPOTHETICAL:'#ffa94d'};
+const NAMES={},SM=[],EX={C1O1:1,N1O2:1};"H2O:Water:O,CO2:Carbon dioxide:O=C=O,CH4:Methane:C,NH3:Ammonia:N,NaCl:Sodium chloride (table salt):[Na]Cl,H2:Hydrogen gas:[H][H],O2:Oxygen gas:O=O,N2:Nitrogen gas:N#N,HCl:Hydrogen chloride:Cl,CO:Carbon monoxide:[C]#[O],H2O2:Hydrogen peroxide:OO,C2H6:Ethane:CC,C2H4:Ethene:C=C,C2H2:Acetylene:C#C,C3H8:Propane:CCC,CH4O:Methanol:CO,C2H6O:Ethanol:CCO,C6H6:Benzene:C1=CC=CC=C1,C6H12O6:Glucose:OCC1OC(O)C(O)C(O)C1O,CaCO3:Calcium carbonate:[Ca]1OC(=O)O1,SO2:Sulfur dioxide:O=S=O,NO2:Nitrogen dioxide:[O]N=O,Cl2:Chlorine gas:ClCl,F2:Fluorine gas:FF,HF:Hydrogen fluoride:F,H2S:Hydrogen sulfide:S,KCl:Potassium chloride:[K]Cl,MgO:Magnesium oxide:[Mg]=O,CaO:Calcium oxide:[Ca]=O,MgCl2:Magnesium chloride:Cl[Mg]Cl,CaCl2:Calcium chloride:Cl[Ca]Cl,NaOH:Sodium hydroxide:[Na]O,Na2O:Sodium oxide:[Na]O[Na],Fe2O3:Iron(III) oxide:O=[Fe]O[Fe]=O,SiO2:Silicon dioxide:O=[Si]=O".split(',').forEach(s=>{const[f,n,q]=s.split(':');NAMES[ak(f.match(/[A-Z][a-z]?\d*/g).map(x=>x.match(/([A-Z][a-z]?)(\d*)/)).flatMap(m=>Array(+m[2]||1).fill(m[1])))]=[f,n];SM.push({f,n,s:q})});
+function ak(a){const c={};a.forEach(s=>c[s]=(c[s]||0)+1);return Object.keys(c).sort().map(s=>s+c[s]).join('')}
+function fm(at,bd){const k=ak(at.map(x=>S[x.z-1])),h=NAMES[k];if(h&&!(bd&&bd.some(q=>!q[2]))&&(!bd||!opn({at,bd})||EX[k]))return[sub(h[0]),h[1]];const c={};at.forEach(x=>{const s=S[x.z-1];c[s]=(c[s]||0)+1});let ks=Object.keys(c).sort();if(c.C)ks=['C',...(c.H?['H']:[]),...ks.filter(x=>x!='C'&&x!='H')];return[sub(ks.map(s=>s+(c[s]>1?c[s]:'')).join('')),null]}
+// ---------- chemistry: valence, bond types, structures ----------
+const VT={},EN={};'H1 Li1 Be2 B3 C4 N3 O2 F1 Na1 Mg2 Al3 Si4 P3 S2 Cl1 K1 Ca2 Sc3 Ti4 V5 Cr3 Mn2 Fe3 Co2 Ni2 Cu2 Zn2 Ga3 Ge4 As3 Se2 Br1 Rb1 Sr2 Ag1 Cd2 In3 Sn4 Sb3 Te2 I1 Cs1 Ba2 Au3 Hg2 Tl3 Pb2 Bi3 Po2 At1 Fr1 Ra2 He0 Ne0 Ar0 Kr0 Xe0 Rn0'.split(' ').forEach(q=>{const m=q.match(/^([A-Za-z]+)([\d.]*)$/);VT[m[1]]=+m[2]});
+'H2.2 Li.98 Be1.57 B2.04 C2.55 N3.04 O3.44 F3.98 Na.93 Mg1.31 Al1.61 Si1.9 P2.19 S2.58 Cl3.16 K.82 Ca1 Fe1.83 Cu1.9 Zn1.65 Ge2.01 As2.18 Se2.55 Br2.96 Sb2.05 Te2.1 I2.66 Ag1.93 Sn1.96 Pb2.33 Au2.54'.split(' ').forEach(q=>{const m=q.match(/^([A-Za-z]+)([\d.]*)$/);EN[m[1]]=+m[2]});
+const VL=z=>{const q=S[z-1];return q in VT?VT[q]:(cat(z)[0]=='Noble gas'?0:2)},EV=z=>EN[S[z-1]]||1.8,mt=z=>!['Nonmetal','Noble gas','Halogen','Metalloid'].includes(cat(z)[0]);
+const bt=(a,b)=>mt(a)&&mt(b)?'metallic':mt(a)!=mt(b)?'ionic':Math.abs(EV(a)-EV(b))>.4?'polar covalent':'covalent';
+const dg=(bd,i)=>bd.reduce((q,b)=>q+(b[0]==i||b[1]==i?b[2]:0),0),opn=M=>M.at.reduce((q,x,i)=>q+Math.max(0,VL(x.z)-dg(M.bd,i)),0);
+const mol=x=>x.t=='m'?{at:x.at.map(q=>({z:q.z,n:q.n})),bd:x.bd.map(q=>q.slice())}:{at:[{z:x.z,n:x.n}],bd:[]};
+const CPK={H:'#ffffff',C:'#8c8c8c',N:'#3050f8',O:'#ff2a2a',F:'#90e050',Cl:'#1ff01f',Br:'#a62929',I:'#940094',S:'#ffff30',P:'#ff8000',Na:'#ab5cf2',K:'#8f40d4',Ca:'#3dff00',Mg:'#8aff00',Fe:'#e06633',Si:'#f0c8a0',Li:'#cc80ff',Al:'#bfa6a6'},AR=z=>.15+.035*Math.sqrt(z);
+function lkt(at,bd,q){const N=z=>z==7||z==8||z==9,hd=h=>at[h].z==1&&bd.some(b=>b[2]&&(b[0]==h||b[1]==h)&&N(at[b[0]==h?b[1]:b[0]].z)),i=q[0],j=q[1];if(hd(i)&&N(at[j].z)||hd(j)&&N(at[i].z))return'hydrogen bond';return mt(at[i].z)!=mt(at[j].z)?'ionic attraction':'van der Waals'}
+function unclus(en){const n=en.at.length,pr=[...Array(n).keys()],f=i=>pr[i]==i?i:(pr[i]=f(pr[i]));en.bd.forEach(q=>{if(q[2])pr[f(q[0])]=f(q[1])});const gs={};en.at.forEach((_,i)=>(gs[f(i)]=gs[f(i)]||[]).push(i));
+ Object.values(gs).forEach((g,k)=>{const ix=new Map(g.map((v,j)=>[v,j])),at=g.map(i=>({z:en.at[i].z,n:en.at[i].n})),c=Math.cos(k*2.4),s=Math.sin(k*2.4),x=en.x+c*en.r*.8,y=en.y+s*en.r*.8;if(at.length==1)spA(at[0].z,at[0].n,at[0].z,x,y,c*.06,s*.06);else{const bd=en.bd.filter(q=>q[2]&&ix.has(q[0])).map(q=>[ix.get(q[0]),ix.get(q[1]),q[2]]);const m=add({t:'m',at,bd,x,y,vx:c*.06,vy:s*.06});m.s=.6}});rm(en);toast('Cluster separated into its molecules.')}
+function bsum(en){const bd=en.bd||[],o=opn(en),ty={};bd.forEach(q=>{const k=q[2]?bt(en.at[q[0]].z,en.at[q[1]].z)+' '+['single','double','triple'][q[2]-1]:lkt(en.at,bd,q);ty[k]=(ty[k]||0)+1});const t=Object.entries(ty).map(e=>e[1]+'× '+e[0]).join(', ');return (t||'no bonds')+(o?` · ${o} open bonding site${o>1?'s':''} — add more atoms`:' · all valences satisfied')}
+function smi(s){const at=[],bd=[],hx=[],st=[],rg={};let pv=-1,o=1,m;const re=/\[([A-Z][a-z]?)\]|Cl|Br|[BCNOPSFI]|[=#()\d]/g;
+ while(m=re.exec(s)){const t=m[0];
+  if(t=='=')o=2;else if(t=='#')o=3;else if(t=='(')st.push(pv);else if(t==')')pv=st.pop();
+  else if(/\d/.test(t)){if(t in rg){bd.push([rg[t],pv,o]);delete rg[t];o=1}else rg[t]=pv}
+  else{const z=S.indexOf(m[1]||t)+1;at.push({z,n:Math.round(MS[z-1])-z});hx.push(!m[1]);const i=at.length-1;if(pv>=0)bd.push([pv,i,o]);o=1;pv=i}}
+ for(let i=0,L=at.length;i<L;i++)if(hx[i])for(let k=VL(at[i].z)-dg(bd,i);k>0;k--){at.push({z:1,n:0});bd.push([i,at.length-1,1])}
+ return{at,bd}}
+function lay(en){const n=en.at.length,L=Math.max(.56,.8-.01*n),P=en.at.map((_,i)=>{const h=n>1?1-2*(i+.5)/n:0,r=Math.sqrt(1-h*h),a=i*2.4;return[Math.cos(a)*r*L,h*L,Math.sin(a)*r*L]}),BN=en.bd.map(q=>[q[0],q[1],q[2]?L:L*1.7]),lp={N:1,P:1,O:2,S:2,Se:2,Te:2};
+ en.at.forEach((x,i)=>{if(en.bd.filter(q=>q[2]&&(q[0]==i||q[1]==i)).length>1)for(let k=lp[S[x.z-1]]||0;k>0;k--){P.push(P[i].map(v=>v+(Math.random()-.5)*.2));BN.push([i,P.length-1,L*.6])}});
+ const N=P.length;
+ for(let it=0;it<300;it++){const F=P.map(p=>p.map(v=>-v*.01));
+  for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const d=[0,1,2].map(k=>P[j][k]-P[i][k]),l=Math.max(Math.hypot(...d),.15),f=.02/(l*l*l);for(let k=0;k<3;k++){F[i][k]-=d[k]*f;F[j][k]+=d[k]*f}}
+  BN.forEach(q=>{const d=[0,1,2].map(k=>P[q[1]][k]-P[q[0]][k]),l=Math.hypot(...d)||.01,f=.4*(q[2]==undefined?0:l-q[2])/l;for(let k=0;k<3;k++){F[q[0]][k]+=d[k]*f;F[q[1]][k]-=d[k]*f}});
+  P.forEach((p,i)=>{for(let k=0;k<3;k++)p[k]+=F[i][k]*.5})}
+ const R=P.slice(0,n),c=[0,1,2].map(k=>R.reduce((q,p)=>q+p[k],0)/n);en.ps=R.map(p=>p.map((v,k)=>v-c[k]))}
+// ---------- 3D scene ----------
+const T={value:0},cv=$('c'),R=new THREE.WebGLRenderer({canvas:cv,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setClearColor(0,1);
+const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(50,1,.1,500);
+function rs(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.position.z=Math.max(12,5.8/cam.aspect);cam.updateProjectionMatrix()}addEventListener('resize',rs);rs();
+const stars=(()=>{const n=3500,p=new Float32Array(n*3),c=new Float32Array(n*3);for(let i=0;i<n;i++){p[i*3]=(Math.random()-.5)*320;p[i*3+1]=(Math.random()-.5)*320;p[i*3+2]=-30-Math.random()*130;const b=.25+Math.random()*.75;c[i*3]=b*.9;c[i*3+1]=b*.95;c[i*3+2]=b}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('color',new THREE.BufferAttribute(c,3));
+ const k=document.createElement('canvas');k.width=k.height=32;const x=k.getContext('2d'),gr=x.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'#fff');gr.addColorStop(.3,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=gr;x.fillRect(0,0,32,32);
+ const m=new THREE.Points(g,new THREE.PointsMaterial({size:1.1,map:new THREE.CanvasTexture(k),vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));sc.add(m);return m})();
+const VS='uniform float t;varying vec3 N,V;void main(){vec3 p=position+normal*.04*sin(t*2.1+position.x*4.+position.y*3.+position.z*5.);vec4 m=modelViewMatrix*vec4(p,1.);N=normalize(normalMatrix*normal);V=-m.xyz;gl_Position=projectionMatrix*m;}';
+const FS='uniform vec3 c;varying vec3 N,V;void main(){vec3 n=normalize(N),v=normalize(V);float f=pow(1.-max(dot(n,v),0.),2.4);float s=pow(max(dot(n,normalize(normalize(vec3(.5,.8,.7))+v)),0.),90.);float s2=.35*pow(max(dot(n,normalize(normalize(vec3(-.6,-.5,.6))+v)),0.),40.);gl_FragColor=vec4(c*(.3+f*1.2)+vec3(s+s2),.16+f*.62+s);}';
+const CG=new THREE.CylinderGeometry(1,1,1,10),SG=new THREE.SphereGeometry(1,40,28),NG=new THREE.SphereGeometry(1,10,8),PC={p:'#ff4d6d',n:'#aeb8c8',e:'#4cc9f0','e+':'#ffb703'},PN={p:'Proton',n:'Neutron',e:'Electron','e+':'Positron'};
+let ents=[],sel=null,drag=null,MODE='fuse',uid=1,tt;
+function toast(s){const t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',5200)}
+function lbl(txt){const k=document.createElement('canvas');k.width=160;k.height=64;const x=k.getContext('2d');x.font='700 40px -apple-system,sans-serif';x.textAlign='center';x.fillStyle='#fff';x.shadowColor='#000';x.shadowBlur=6;x.fillText(txt,80,46);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(k),transparent:true,depthWrite:false}));s.scale.set(1.25,.5,1);return s}
+const dm=new THREE.Object3D(),eu=new THREE.Euler(),vv=new V3();
+function build(en){if(en.g)sc.remove(en.g);const g=new THREE.Group(),t=en.t;let c,r,txt='';
+ if(t=='a'){c=en.z?cat(en.z)[1]:'#cfd8e8';r=en.r=.6+.1*Math.sqrt(en.z);txt=en.z?(S[en.z-1]||'E'+en.z):'n'+en.n}
+ else if(t=='m'){c='#7ee8fa';if(!en.bd)en.bd=[];if(!en.ps||en.ps.length!=en.at.length)lay(en);r=en.r=Math.max(.85,Math.max(...en.ps.map((p,i)=>Math.hypot(...p)+AR(en.at[i].z)))+.3);txt=fm(en.at,en.bd)[0]}else{c=PC[en.k];r=en.r=.3}
+ const b=new THREE.Mesh(SG,new THREE.ShaderMaterial({uniforms:{t:T,c:{value:new THREE.Color(c)}},vertexShader:VS,fragmentShader:FS,transparent:true,depthWrite:false}));b.scale.setScalar(r);b.userData.en=en;g.add(b);en.b=b;en.el=null;
+ if(t=='a'&&en.z+en.n>0){const a=en.z+en.n,cnt=Math.min(a,90),nr=.1*Math.sqrt(r),R0=Math.min(.5*r,nr*1.25*Math.cbrt(cnt)),im=new THREE.InstancedMesh(NG,new THREE.MeshBasicMaterial(),cnt),zf=en.z/a;
+  for(let i=0;i<cnt;i++){const u=(i+.5)/cnt,ph=Math.acos(1-2*u),th=2.39996*i,rd=R0*Math.cbrt(((i*7919)%cnt+.5)/cnt);dm.position.set(rd*Math.sin(ph)*Math.cos(th),rd*Math.sin(ph)*Math.sin(th),rd*Math.cos(ph));dm.scale.setScalar(nr);dm.updateMatrix();im.setMatrixAt(i,dm.matrix);im.setColorAt(i,new THREE.Color(Math.floor((i+1)*zf)>Math.floor(i*zf)?PC.p:PC.n))}
+  g.add(im)}
+ if(t=='a'&&en.e>0){const sh=cfg(en.e).sh,list=[];sh.forEach((k,i)=>{for(let j=0;j<k;j++)list.push({R:r*(.38+.55*(i+1)/sh.length),w:1.6/(i+1)+.3,ph:j/k*6.283+i,tx:i*.9,ty:i*.6+.3})});const cnt=Math.min(list.length,110),im=new THREE.InstancedMesh(NG,new THREE.MeshBasicMaterial({color:PC.e}),cnt);im.scale.setScalar(1);en.el=list.slice(0,cnt);en.em=im;g.add(im)}
+ if(t=='m'){en.at.forEach((x,i)=>{const m=new THREE.Mesh(SG,new THREE.MeshBasicMaterial({color:CPK[S[x.z-1]]||cat(x.z)[1]}));m.position.set(...en.ps[i]);m.scale.setScalar(AR(x.z));g.add(m)});
+  en.bd.forEach(q=>{const p=new V3(...en.ps[q[0]]),e2=new V3(...en.ps[q[1]]),d=e2.clone().sub(p),L=d.length(),u=d.clone().normalize(),w=new V3().crossVectors(u,Math.abs(u.z)>.9?new V3(1,0,0):new V3(0,0,1)).normalize(),wk=!q[2],nb=q[2]||1,col=wk?'#7ee8fa':bt(en.at[q[0]].z,en.at[q[1]].z)=='ionic'?'#ffd43b':'#dfe6f5',th=wk?.014:q[2]>1?.028:.04;
+   for(let k=0;k<nb;k++){const y=new THREE.Mesh(CG,new THREE.MeshBasicMaterial({color:col,transparent:wk,opacity:wk?.6:1}));y.position.copy(p).add(e2).multiplyScalar(.5).addScaledVector(w,(k-(nb-1)/2)*.09);y.quaternion.setFromUnitVectors(new V3(0,1,0),u);y.scale.set(th,L,th);g.add(y)}})}
+ if(txt){const s=lbl(txt);s.position.set(0,-r-.3,0);g.add(s)}
+ const ig=new THREE.Group();g.children.slice().forEach(c=>{if(c!==b&&!c.isSprite)ig.add(c)});g.add(ig);en.ig=ig;if(en.rx)ig.rotation.set(en.rx,en.ry,0);en.g=g;sc.add(g)}
+function add(o){const en=Object.assign({id:uid++,x:(Math.random()-.5)*4,y:(Math.random()-.5)*7,vx:0,vy:0,s:.4,t:'a',z:0,n:0,e:0},o);ents.push(en);build(en);return en}
+const spA=(z,n,e,x,y,vx,vy)=>add({z,n,e,x,y,vx:vx||0,vy:vy||0}),spP=(k,x,y,vx,vy)=>add({t:'p',k,x,y,vx:vx||0,vy:vy||0});
+function rm(en){sc.remove(en.g);ents=ents.filter(x=>x!=en);if(sel==en){sel=null;info(null)}}
+const lab=(z,n)=>sup(z+n)+(S[z-1]||'E'+z),rnd=()=>(Math.random()-.5)*.12;
+// ---------- interaction ----------
+const rc=new THREE.Raycaster(),pl=new THREE.Plane(new V3(0,0,1),0),pt=new V3(),nd=new THREE.Vector2();
+function ray(ev){nd.set(ev.clientX/innerWidth*2-1,-ev.clientY/innerHeight*2+1);rc.setFromCamera(nd,cam);rc.ray.intersectPlane(pl,pt)}
+const P=new Map();let g0=null,T0=null,LT=null;
+function tearStart(p,ev){const o=[...P.values()].find(q=>q!==p&&q.en&&!q.tear);if(!o)return false;const e=pick(ev);if(!e||e!==o.en||e.t=='p')return false;p.en=e;p.tear=o.tear=1;drag=null;T0={en:e,p,o,d:Math.hypot(p.x-o.x,p.y-o.y)||1};return true}
+document.addEventListener('gesturestart',e=>e.preventDefault());addEventListener('contextmenu',e=>e.preventDefault());
+function pick(ev){cam.updateMatrixWorld();ray(ev);const h=rc.intersectObjects(ents.map(x=>x.b),false)[0];if(h)return h.object.userData.en;const k=innerHeight/2/(cam.position.z*Math.tan(.4363));let b=null,bd=1;for(const o of ents){vv.set(o.x,o.y,0).project(cam);const d=Math.hypot((vv.x+1)/2*innerWidth-ev.clientX,(1-vv.y)/2*innerHeight-ev.clientY)/(o.r*k+26);if(d<bd){bd=d;b=o}}return b}
+cv.addEventListener('pointerdown',ev=>{cv.setPointerCapture(ev.pointerId);const p={x:ev.clientX,y:ev.clientY,mv:0};P.set(ev.pointerId,p);
+ if(P.size==1){const en=pick(ev);if(en){ray(ev);drag=en;sel=en;en.ox=en.x-pt.x;en.oy=en.y-pt.y;info0(null);p.en=en}}
+ else if(tearStart(p,ev)){}
+ else{const bg=[...P.values()].filter(q=>!q.en);if(bg.length==2){const[a,b]=bg;g0={d:Math.hypot(a.x-b.x,a.y-b.y)||1,z:cam.position.z,cx:cam.position.x,cy:cam.position.y,mx:(a.x+b.x)/2,my:(a.y+b.y)/2}}}});
+cv.addEventListener('pointermove',ev=>{const p=P.get(ev.pointerId);if(!p)return;const dx=ev.clientX-p.x,dy=ev.clientY-p.y;p.x=ev.clientX;p.y=ev.clientY;p.mv+=Math.abs(dx)+Math.abs(dy);
+ if(T0&&(p===T0.p||p===T0.o)){const q=p===T0.p?T0.o:T0.p,d=Math.hypot(p.x-q.x,p.y-q.y),e=T0.en;e.str=Math.min(d/T0.d,2.4);e.ang=Math.atan2(-(T0.p.y-T0.o.y),T0.p.x-T0.o.x);if(d/T0.d>1.8&&d-T0.d>70){T0.p.en=T0.o.en=null;T0.p.lock=T0.o.lock=1;T0.p.tear=T0.o.tear=0;T0=null;e.str=0;split(e)}return}
+ if(p.en){ray(ev);p.en.x=pt.x+p.en.ox;p.en.y=pt.y+p.en.oy;p.en.vx=p.en.vy=0;return}
+ const bg=[...P.values()].filter(q=>!q.en);
+ if(bg.length==2&&g0){const[a,b]=bg,z=Math.max(6,Math.min(40,g0.z*g0.d/(Math.hypot(a.x-b.x,a.y-b.y)||1))),k=innerHeight/2/(z*Math.tan(.4363));cam.position.set(g0.cx-((a.x+b.x)/2-g0.mx)/k,g0.cy+((a.y+b.y)/2-g0.my)/k,z)}
+ else if(P.size==1&&!p.lock&&sel&&sel.ig){sel.ry=(sel.ry||0)+dx*.012;sel.rx=(sel.rx||0)+dy*.012;sel.ig.rotation.set(sel.rx,sel.ry,0)}});
+const up=ev=>{const p=P.get(ev.pointerId);P.delete(ev.pointerId);if(g0)P.forEach(q=>q.lock=1);g0=null;if(!p)return;
+ if(T0&&(p===T0.p||p===T0.o)){T0.en.str=0;T0.p.tear=T0.o.tear=0;T0.p.en=T0.o.en=null;T0.p.lock=T0.o.lock=1;T0=null;return}
+ if(p.en){if(drag==p.en){const d=drag;drag=null;if(p.mv<10){const n=performance.now();if(LT&&LT.en==d&&n-LT.t<400){LT=null;info0(d)}else LT={en:d,t:n};return}LT=null;let b=null,bd=1e9;for(const o of ents)if(o!=d){const k=Math.hypot(o.x-d.x,o.y-d.y);if(k<(o.r+d.r)*1.05&&k<bd){b=o;bd=k}}if(b)merge(d,b)}return}
+ if(p.mv<8&&!p.lock&&P.size==0){sel=null;info(null)}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+function pop(en){en.s=1.45}
+function merge(a,b){
+ if(a.t=='p'&&b.t=='p'){const c=k=>(a.k==k)+(b.k==k),z=c('p'),n=c('n'),e=c('e');if(a.k=='e+'||b.k=='e+')return toast('Positrons just bounce — drop one onto an atom to annihilate an electron.');if(!z&&e)return toast('Electrons need a nucleus to orbit — start with a proton.');const f=spA(z,n,e,(a.x+b.x)/2,(a.y+b.y)/2);rm(a);rm(b);f.s=.6;sel=f;info0(f);return toast(`Formed ${an(z,n,e).nm} — keep dropping particles onto it to grow it.`)}
+ if(a.t=='p'||b.t=='p'){const p=a.t=='p'?a:b,t=p==a?b:a;if(t.t!='a')return toast('Particles can only join a single atom.');
+  if(p.k=='p')t.z++;else if(p.k=='n')t.n++;else if(p.k=='e')t.e++;else{t.e=Math.max(0,t.e-1);toast('Positron annihilated with an electron (γ + γ, 1.022 MeV).')}
+  rm(p);build(t);pop(t);if(sel==t)info(t);return}
+ const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+ if(MODE=='fuse'){if(a.t!='a'&&a.t!='m'||b.t!='a'&&b.t!='m')return toast('Fusion needs atoms or molecules.');const oa=a,ob=b,fz=x=>x.t=='m'?{t:'a',z:x.at.reduce((q,y)=>q+y.z,0),n:x.at.reduce((q,y)=>q+y.n,0),e:x.at.reduce((q,y)=>q+y.z,0)}:x;a=fz(a);b=fz(b);
+  const z=a.z+b.z,n=a.n+b.n,e=a.e+b.e,Q=B(z,n)-B(a.z,a.n)-B(b.z,b.n);rm(oa);rm(ob);const f=spA(z,n,e,mx,my);f.s=.6;sel=f;info(f);
+  toast(`Fusion ${lab(a.z,a.n)} + ${lab(b.z,b.n)} → ${lab(z,n)}: Q ≈ ${Q>=0?'+':''}${Q.toFixed(2)} MeV (${Q>=0?'released':'absorbed'}).${z>26?' Past the iron peak fusion absorbs energy.':''}`);return}
+ if((a.t=='a'&&a.z<1)||(b.t=='a'&&b.z<1))return toast('Neutron clusters cannot bond.');
+ const A=mol(a),B2=mol(b),o=A.at.length;let bi=-1,bj=-1,bs=0;
+ for(let i=0;i<o;i++)for(let j=0;j<B2.at.length;j++){const fi=VL(A.at[i].z)-dg(A.bd,i),fj=VL(B2.at[j].z)-dg(B2.bd,j),m=Math.min(fi,fj);if(m>0&&m*100+fi+fj>bs){bs=m*100+fi+fj;bi=i;bj=j}}
+ const at=[...A.at,...B2.at],bd=[...A.bd,...B2.bd.map(q=>[q[0]+o,q[1]+o,q[2]])];let od,kind;
+ if(bi<0){let r2=0;const rk={'hydrogen bond':3,'ionic attraction':2,'van der Waals':1};for(let i=0;i<o;i++)for(let j=o;j<at.length;j++){const t=lkt(at,bd,[i,j]);if(rk[t]>r2){r2=rk[t];bi=i;bj=j-o}}od=0;kind=lkt(at,bd,[bi,bj+o])}else od=Math.min(3,Math.floor(bs/100));
+ bd.push([bi,bj+o,od]);const z0=A.at[bi].z,z1=B2.at[bj].z;
+ rm(a);rm(b);const m=add({t:'m',at,bd,x:mx,y:my});m.s=.6;sel=m;info(m);const f=fm(at,bd);
+ if(!od)return toast(`${S[z0-1]}···${S[z1-1]}: a ${kind} links the two molecules into one cluster (${f[0]}). Keep adding more, or use Separate molecules to pull it apart.`);toast(`${S[z0-1]}${'–=≡'[od-1]}${S[z1-1]}: ${bt(z0,z1)} ${['single','double','triple'][od-1]} bond. ${f[1]?'Formed '+f[0]+' — '+f[1]+'.':'Formed '+f[0]+(opn({at,bd})?' — open bonding sites remain, add more atoms.':' (not a substance in my list).')}`)}
+function mod(k,d){const en=sel;if(!en||en.t!='a')return;const key={p:'z',n:'n',e:'e'}[k];if(d<0&&en[key]<1)return;en[key]+=d;
+ if(d<0)spP(k,en.x+(Math.random()-.5)*.5,en.y,(Math.random()-.5)*.25,(Math.random()-.5)*.25);
+ if(!en.z&&!en.n&&!en.e){rm(en);return}build(en);pop(en);info(en)}
+function split(en){const tot=en.z+en.n+en.e,f=tot>36?36/tot:1;if(en.t=='m'){en.at.forEach((x,i)=>spA(x.z,x.n,x.z,en.x+Math.cos(i*2)*.6,en.y+Math.sin(i*2)*.6,Math.cos(i*2)*.1,Math.sin(i*2)*.1));rm(en);return toast('Substance dissolved into atoms.')}
+ for(const[k,c]of[['p',en.z],['n',en.n],['e',en.e]])for(let i=0;i<Math.round(c*f);i++)spP(k,en.x+(Math.random()-.5),en.y+(Math.random()-.5),rnd()*2,rnd()*2);rm(en);toast(tot>36?`Taken apart (showing 36 of ${tot} particles).`:`Taken apart into ${tot} particles.`)}
+function fission(en){const z=en.z,n=en.n,a=z+n;if(z<4||a<8)return toast('Too light to split — try fusion instead.');
+ const hv=z>=88,k=hv?3:0,A=a+(hv?1:0)-k,a1=Math.round(A*(hv?.6:.5)),a2=A-a1,zf=x=>Math.max(1,Math.round(x/(1.98+.0155*Math.pow(x,2/3))));
+ let z1=Math.min(zf(a1),z-1),z2=z-z1;if(a1-z1<0||a2-z2<0)return toast('No sensible fragments for this nucleus.');
+ const n1=a1-z1,n2=a2-z2,e1=Math.round(en.e*z1/z),Q=B(z1,n1)+B(z2,n2)-B(z,n);rm(en);
+ spA(z1,n1,e1,en.x-.9,en.y,-.05,0);spA(z2,n2,en.e-e1,en.x+.9,en.y,.05,0);for(let i=0;i<k;i++)spP('n',en.x,en.y,(Math.random()-.5)*.3,(Math.random()-.5)*.3);
+ toast(`${hv?'Neutron-induced fission':'Fission'}: ${lab(z,n)}${hv?' + n':''} → ${lab(z1,n1)} + ${lab(z2,n2)}${k?' + '+k+'n':''}. Q ≈ ${Q>=0?'+':''}${Q.toFixed(1)} MeV (${Q>=0?'released':'absorbed'}).`)}
+function decay(en){const r=an(en.z,en.n,en.e);if(en.t!='a'||r.stab)return toast('Stable — this nucleus does not decay.');const z=en.z,n=en.n,m=r.md,am=(p,q)=>p*1.007825+q*1.008665-B(p,q)/931.494;let Q,nm,o=lab(z,n);
+ if(m=='α'){if(z<3||n<2)return toast('Too small for α decay.');Q=(am(z,n)-am(z-2,n-2)-am(2,2))*931.494;en.z-=2;en.n-=2;spA(2,2,0,en.x+1,en.y+.8,.04,.03);nm='α decay'}
+ else if(m.startsWith('β⁻')){if(n<1)return toast('No neutron to convert.');Q=(am(z,n)-am(z+1,n-1))*931.494;en.z++;en.n--;spP('e',en.x+.8,en.y+.6,.05,.04);nm='β⁻ decay (+ antineutrino)'}
+ else{if(z<2)return toast('No proton to convert.');Q=(am(z,n)-am(z-1,n+1))*931.494-1.022;en.z--;en.n++;spP('e+',en.x+.8,en.y+.6,.05,.04);nm='β⁺/EC decay (+ neutrino)'}
+ en.e=Math.min(en.e,Math.max(0,en.e));build(en);pop(en);info(en);toast(`${nm}: ${o} → ${lab(en.z,en.n)}, Q ≈ ${Q.toFixed(2)} MeV${Q<0?' (energetically unfavourable by the mass-formula estimate)':''}.`)}
+function dup(en){if(!en)return;const a=Math.random()*6.283,d=en.r*1.7,x=Math.max(-2.2,Math.min(2.2,en.x+Math.cos(a)*d)),y=en.y+Math.sin(a)*d;let c;
+ if(en.t=='p')c=spP(en.k,x,y);else if(en.t=='m')c=add({t:'m',at:en.at.map(q=>({z:q.z,n:q.n})),bd:en.bd.map(q=>q.slice()),ps:en.ps.map(p=>p.slice()),rx:en.rx,ry:en.ry,x,y});else c=add({t:'a',z:en.z,n:en.n,e:en.e,rx:en.rx,ry:en.ry,x,y});c.s=.5;pop(c)}
+function clr(){[...ents].forEach(rm)}
+function tm(){MODE=MODE=='fuse'?'bond':'fuse';$('mode').textContent='Mode: '+(MODE=='fuse'?'Fuse':'Bond');toast(MODE=='fuse'?'Fuse mode: drop atoms together to fuse nuclei into a new element (nuclear).':'Bond mode: drop atoms or molecules together — they bond by valence (H 1, O 2, N 3, C 4…): covalent, or ionic for metal + nonmetal. Known substances can be spawned from the Table.')}
+// ---------- info sheet ----------
+function info(en){if(!en)return info0(null);if($('info').style.display=='block')info0(en)}
+function info0(en){const s=$('info');if(!en){s.style.display='none';return}let h;
+ if(en.t=='p')h=`<b>${PN[en.k]}</b><div class=m>Drop it onto an atom to add it, or onto another particle to start a new nucleus.</div><div class=r><button onclick="dup(sel)">Duplicate</button><button onclick="rm(sel)">Remove</button></div>`;
+ else if(en.t=='m'){const f=fm(en.at,en.bd),mm=en.at.reduce((a,x)=>a+MS[x.z-1],0);en.known=!!f[1];h=`<div class=h><b>${f[0]}${f[1]?' · '+f[1]:''}</b><span class=bd style="color:${f[1]?SCOL.KNOWN:SCOL.HYPOTHETICAL}">${f[1]?'KNOWN SUBSTANCE':'HYPOTHETICAL'}</span></div><div class=m>${en.at.length} atoms · molar mass ≈ ${mm.toFixed(3)} g/mol</div><div class=m>${bsum(en)}</div><div class=r>${(en.bd||[]).some(q=>!q[2])?'<button onclick="unclus(sel)">Separate molecules</button>':''}<button onclick="dup(sel)">Duplicate</button><button onclick="split(sel)">Dissolve to atoms</button><button onclick="sv()">${en.lib?'Update':'Save'}</button><button onclick="rm(sel)">Remove</button></div>`}
+ else{const r=an(en.z,en.n,en.e),c=SCOL[r.stt],cf=cfg(en.e).t;h=`<div class=h><b>${r.z?sup(r.a)+r.sy:''} ${r.nm}${r.q?' '+(r.q>0?'+'+r.q:r.q)+' ion':''}</b><span class=bd style="color:${c}">${r.stt}</span></div>
+ <div class=m>Z ${r.z} (p⁺) · N ${r.n} · e⁻ ${r.e} · mass number A ${r.a}</div><div class=m>Atomic mass ${r.ms.toFixed(4)} u · binding ${r.b.toFixed(1)} MeV (${(r.a?r.b/r.a:0).toFixed(2)}/nucleon)</div>
+ <div class=m><b style="color:${r.stab?'#63e6be':'#ff8787'}">${r.stab?'Stable':'Radioactive'}</b>${r.stab?'':` · t½ ${r.est?'≈ ':''}${fmt(r.hl)} · ${r.md}`}${r.est?' (estimate)':''}</div>
+ <div class=m>Electrons: ${cf}</div><div class=m>${r.why}</div>
+ <div class=r><button onclick="mod('p',1)">+p</button><button onclick="mod('p',-1)">−p</button><button onclick="mod('n',1)">+n</button><button onclick="mod('n',-1)">−n</button><button onclick="mod('e',1)">+e</button><button onclick="mod('e',-1)">−e</button></div>
+ <div class=r><button onclick="dup(sel)">Duplicate</button><button onclick="fission(sel)">Fission</button><button onclick="decay(sel)">Decay</button><button onclick="split(sel)">Take apart</button><button onclick="sv()">${en.lib?'Update':'Save'}</button><button onclick="rm(sel)">Remove</button></div>`}
+ s.innerHTML=h;s.style.display='block'}
+// ---------- table ----------
+let tz=1,tn=0;
+(function(){const g=$('g');for(let z=1;z<=118;z++){const p=pos(z),d=document.createElement('div');d.className='e';d.textContent=S[z-1];d.style.cssText=`grid-row:${p[0]};grid-column:${p[1]+1};background:${cat(z)[1]}`;d.onclick=()=>ts(z);g.appendChild(d)}})();
+function ts(z){tz=z;tn=Math.round(MS[z-1])-z;rt()}
+function tt2(d){tn=Math.max(0,tn+d);rt()}
+function rt(){const E=el(tz),r=an(tz,tn,tz);$('ei').innerHTML=`<div class=it><div class=h><b>${tz}. ${E.n} (${E.s})</b><span class=bd style="color:${cat(tz)[1]};border-color:${cat(tz)[1]}">${cat(tz)[0]}</span></div><div class=m>Standard atomic weight ${E.m} u · ${cfg(tz).t}</div>
+<div class=h style="margin-top:8px"><button onclick="tt2(-1)">− n</button><b>${sup(r.a)}${E.s} (N=${tn})</b><button onclick="tt2(1)">+ n</button></div>
+<div class=m style="text-align:center"><span style="color:${SCOL[r.stt]}">${r.stt}</span> · ${r.stab?'stable':'t½ '+(r.est?'≈ ':'')+fmt(r.hl)+' · '+r.md}</div>
+<div class=r><button onclick="spawnT()">Spawn in lab</button></div></div>`}
+function spawnT(){cl('tbl');const a=spA(tz,tn,tz,(Math.random()-.5)*3,(Math.random()-.5)*5);sel=a;info(a);pop(a)}
+function spp(k){cl('tbl');spP(k,(Math.random()-.5)*3,(Math.random()-.5)*5)}
+const op=i=>{$(i).style.display='block';info(null)},cl=i=>$(i).style.display='none';
+$('sb').innerHTML=SM.map((x,i)=>`<button onclick="spS(${i})">${sub(x.f)} · ${x.n.replace(/ \(.*\)/,'')}</button>`).join('');
+let BP={p:1,n:0,e:1};
+function bq(k,d){BP[k]=Math.max(0,Math.min(k=='p'?118:k=='n'?200:130,BP[k]+d));rb()}
+function rb(){const r=BP.p||BP.n?an(BP.p,BP.n,BP.e):null,row=(k,l,c)=>`<div class=r style="align-items:center"><span style="width:84px;color:${c}">${l}</span><button onclick="bq('${k}',-1)">−</button><b style="min-width:34px;text-align:center">${BP[k]}</b><button onclick="bq('${k}',1)">+</button><button onclick="bq('${k}',-10)">−10</button><button onclick="bq('${k}',10)">+10</button></div>`,q=BP.p-BP.e;
+ $('bp').innerHTML=row('p','Protons',PC.p)+row('n','Neutrons','#aeb8c8')+row('e','Electrons',PC.e)+`<div class=m>${r?`<b>${r.nm}</b> ${lab(BP.p,BP.n)} · ${r.stab?'stable':'radioactive'}${BP.p&&q?` · charge ${q>0?'+':''}${q}`:''}`:BP.e?'Electrons need a nucleus — add protons.':'Add protons or neutrons.'}</div><div class=r><button onclick="BP.e=BP.p;rb()">Neutral (e⁻ = p)</button><button onclick="mkB()">Create</button></div>`}
+function mkB(){if(!BP.p&&!BP.n)return toast('Add at least one proton or neutron.');if(!BP.p&&BP.e)return toast('Electrons need a nucleus — add a proton.');cl('tbl');const a=spA(BP.p,BP.n,BP.e,(Math.random()-.5)*3,(Math.random()-.5)*4);a.s=.6;sel=a;info0(a);pop(a)}
+rb();
+function spS(i){cl('tbl');const d=smi(SM[i].s),m=add({t:'m',at:d.at,bd:d.bd,x:(Math.random()-.5)*3,y:(Math.random()-.5)*5});m.s=.6;sel=m;info0(m);pop(m)}
+// ---------- library ----------
+let LIB=[];try{LIB=JSON.parse(localStorage.getItem('atomlab.lib')||'[]')}catch(e){}
+const persist=()=>{try{localStorage.setItem('atomlab.lib',JSON.stringify(LIB))}catch(e){}};
+function sv(){const en=sel;if(!en||en.t=='p')return toast('Tap an atom or substance first, then press Save.');let it;
+ if(en.t=='m'){const f=fm(en.at,en.bd);it={t:'m',at:en.at.map(x=>({z:x.z,n:x.n})),bd:en.bd.map(q=>q.slice()),name:f[1]||f[0],stt:f[1]?'KNOWN':'HYPOTHETICAL',txt:`${f[0]} · ${en.at.length} atoms · ${en.at.reduce((a,x)=>a+MS[x.z-1],0).toFixed(2)} g/mol`}}
+ else if(en.t=='a'){const r=an(en.z,en.n,en.e);it={t:'a',z:en.z,n:en.n,e:en.e,name:r.nm+(r.q?(r.q>0?' +':' ')+r.q:''),stt:r.stt,txt:`Z ${r.z} · N ${r.n} · e⁻ ${r.e} · A ${r.a} · ${r.ms.toFixed(4)} u · ${r.stab?'stable':'t½ '+(r.est?'≈ ':'')+fmt(r.hl)+' ('+r.md+')'}`}}else return;
+ const ex=LIB.find(x=>x.id==en.lib);if(ex){it.name=ex.name;it.id=ex.id;LIB[LIB.indexOf(ex)]=it}else{it.id=Date.now();en.lib=it.id;LIB.push(it)}persist();info(en);toast('Saved to your library.')}
+function rl(){$('ll').innerHTML=LIB.length?LIB.map(x=>`<div class=it><input value="${x.name.replace(/"/g,'&quot;')}" onchange="rn(${x.id},this.value)"><div class=m>${x.txt}</div><span class=bd style="color:${SCOL[x.stt]}">${x.stt}</span><div class=r><button onclick="lo(${x.id})">Open in lab</button><button onclick="dp(${x.id})">Duplicate</button><button onclick="dl(${x.id})">Delete</button></div></div>`).reverse().join(''):'<div class=m>Nothing saved yet. Select an atom or substance in the lab and tap Save.</div>'}
+function rn(id,v){const x=LIB.find(y=>y.id==id);if(x){x.name=v;persist()}}
+function dp(id){const x=LIB.find(y=>y.id==id);if(x){LIB.push(Object.assign({},x,{id:Date.now(),name:x.name+' copy'}));persist();rl()}}
+function dl(id){LIB=LIB.filter(x=>x.id!=id);persist();rl()}
+function lo(id){const x=LIB.find(y=>y.id==id);if(!x)return;cl('lib');const a=x.t=='m'?add({t:'m',at:x.at.map(q=>({z:q.z,n:q.n})),bd:(x.bd||[]).map(q=>q.slice())}):spA(x.z,x.n,x.e,(Math.random()-.5)*3,(Math.random()-.5)*5);a.lib=id;sel=a;info(a);pop(a)}
+// ---------- loop ----------
+(function(){try{const k=document.createElement('canvas');k.width=k.height=180;const x=k.getContext('2d'),g=x.createRadialGradient(90,90,5,90,90,127);g.addColorStop(0,'#1a2a5a');g.addColorStop(1,'#000');x.fillStyle=g;x.fillRect(0,0,180,180);x.strokeStyle='#7ee8fa';x.lineWidth=5;for(let i=0;i<3;i++){x.save();x.translate(90,90);x.rotate(i*Math.PI/3);x.beginPath();x.ellipse(0,0,66,24,0,0,6.283);x.stroke();x.restore()}x.fillStyle='#ff4d6d';x.beginPath();x.arc(90,90,14,0,6.283);x.fill();const l=document.createElement('link');l.rel='apple-touch-icon';l.href=k.toDataURL('image/png');document.head.appendChild(l)}catch(e){}})();
+const clk=new THREE.Clock();
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(clk.getDelta(),.05);T.value+=dt;stars.rotation.z+=dt*.003;
+ const bz=Math.max(12,5.8/cam.aspect),hw=bz*Math.tan(.4363)*cam.aspect,hh=bz*Math.tan(.4363);
+ for(let i=0;i<ents.length;i++){const a=ents[i];
+  if(drag&&a!=drag){const d=Math.hypot(a.x-drag.x,a.y-drag.y),m=(a.r+drag.r)*1.8;if(d<m){a.x+=(drag.x-a.x)*.035;a.y+=(drag.y-a.y)*.035}}
+  if(a!=drag){a.x+=a.vx;a.y+=a.vy+Math.sin(T.value*.8+a.id)*.0015;a.vx*=.97;a.vy*=.97;
+   for(let j=i+1;j<ents.length;j++){const b=ents[j];if(b==drag)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||.01,m=(a.r+b.r)*.92;if(d<m){const f=(m-d)*.03/d;a.vx-=dx*f;a.vy-=dy*f;b.vx+=dx*f;b.vy+=dy*f}}
+   a.x=Math.max(-hw+a.r,Math.min(hw-a.r,a.x));a.y=Math.max(-hh+a.r+1.5,Math.min(hh-a.r-1.2,a.y))}
+  a.s+=(1-a.s)*Math.min(1,dt*7);const s0=Math.max(0,(a.str||0)-1);a.b.scale.set(a.r*(1+.7*s0),a.r*(1-.12*s0),a.r);a.b.rotation.z=a.ang||0;a.g.position.set(a.x,a.y,0);a.g.scale.setScalar(a.s*(a==sel?1.05:1));
+  if(a.el){a.el.forEach((q,k)=>{const th=q.ph+T.value*q.w;vv.set(q.R*Math.cos(th),q.R*Math.sin(th),0).applyEuler(eu.set(q.tx,q.ty,0));dm.position.copy(vv);dm.scale.setScalar(.045);dm.updateMatrix();a.em.setMatrixAt(k,dm.matrix)});a.em.instanceMatrix.needsUpdate=true}}
+ R.render(sc,cam)})();
+spA(1,0,1,-1.2,1.5);spA(8,8,8,1.2,-1);toast('Drag atoms together · pinch to zoom · two fingers to pan · swipe empty space to spin the selected atom · spread two fingers on an atom or substance to tear it apart · double-tap one for details.');
+</script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script></body></html>
